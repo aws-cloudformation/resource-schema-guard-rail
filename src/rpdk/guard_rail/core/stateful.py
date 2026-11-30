@@ -52,6 +52,7 @@ class DIFFKEYS:
 
 
 PROPERTIES = "properties"
+HANDLER_PERMISSIONS = "handlerPermissions"
 cfn_list_constructs = {
     "primaryIdentifier",
     "readOnlyProperties",
@@ -117,6 +118,9 @@ def schema_diff(
     )
 
     meta_diff = _translate_meta_diff(deep_diff.to_dict())
+    added_permissions = _diff_handler_permissions(previous_schema, current_schema)
+    if added_permissions:
+        meta_diff[HANDLER_PERMISSIONS] = {DIFFKEYS.ADDED: added_permissions}
     if print_diff_to_console:
         console.rule("[bold red][GENERATED DIFF BETWEEN SCHEMAS]")
         console.print(
@@ -127,6 +131,39 @@ def schema_diff(
             soft_wrap=True,
         )
     return meta_diff
+
+
+def _diff_handler_permissions(
+    previous_schema: Dict[str, Any], current_schema: Dict[str, Any]
+):
+    """Returns current handler permissions not covered by any previous one.
+    Permissions are unioned across handlers, so moving an action between
+    handlers is not a change; previous entries are matched as IAM globs"""
+    if not isinstance(previous_schema.get("handlers"), dict):
+        return []
+
+    def __permissions(schema):
+        handlers = schema.get("handlers")
+        if not isinstance(handlers, dict):
+            return set()
+        result = set()
+        for handler in handlers.values():
+            permissions = (
+                handler.get("permissions") if isinstance(handler, dict) else None
+            )
+            if isinstance(permissions, list):
+                result.update(p for p in permissions if isinstance(p, str))
+        return result
+
+    previous_patterns = [
+        re.escape(p.lower()).replace(r"\*", ".*").replace(r"\?", ".")
+        for p in __permissions(previous_schema)
+    ]
+    return sorted(
+        action
+        for action in __permissions(current_schema)
+        if not any(re.fullmatch(p, action.lower()) for p in previous_patterns)
+    )
 
 
 def _is_combiner_property(path_list):

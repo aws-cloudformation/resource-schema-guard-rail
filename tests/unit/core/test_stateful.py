@@ -1259,3 +1259,95 @@ def test_schema_diff_tagging_metadata_changes(
     for key in expected_diff:
         assert key in actual_diff, f"Expected key '{key}' not found in diff"
         assert actual_diff[key] == expected_diff[key], f"Mismatch for key '{key}'"
+
+
+@pytest.mark.parametrize(
+    "previous, current, expected_added",
+    [
+        # Test Case: Action added to an existing handler
+        (
+            {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
+            {"handlers": {"create": {"permissions": ["s3:GetObject", "s3:PutObject"]}}},
+            ["s3:PutObject"],
+        ),
+        # Test Case: Action only removed
+        (
+            {"handlers": {"create": {"permissions": ["s3:GetObject", "s3:PutObject"]}}},
+            {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
+            None,
+        ),
+        # Test Case: Actions reordered
+        (
+            {"handlers": {"create": {"permissions": ["s3:GetObject", "s3:PutObject"]}}},
+            {"handlers": {"create": {"permissions": ["s3:PutObject", "s3:GetObject"]}}},
+            None,
+        ),
+        # Test Case: Case-only change
+        (
+            {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
+            {"handlers": {"create": {"permissions": ["S3:getobject"]}}},
+            None,
+        ),
+        # Test Case: Action moved between handlers
+        (
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "s3:PutObject"]},
+                    "read": {"permissions": ["s3:GetObject"]},
+                }
+            },
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "read": {"permissions": ["s3:GetObject", "s3:PutObject"]},
+                }
+            },
+            None,
+        ),
+        # Test Case: New handler with one old and one new action
+        (
+            {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "update": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
+                }
+            },
+            ["kms:Decrypt"],
+        ),
+        # Test Case: Previous wildcard covers new action
+        (
+            {"handlers": {"create": {"permissions": ["s3:*"]}}},
+            {"handlers": {"create": {"permissions": ["s3:PutObject"]}}},
+            None,
+        ),
+        # Test Case: New wildcard replaces a narrower action
+        (
+            {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
+            {"handlers": {"create": {"permissions": ["s3:*"]}}},
+            ["s3:*"],
+        ),
+        # Test Case: Previous schema has no handlers
+        (
+            {"typeName": "AWS::Test::Resource"},
+            {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
+            None,
+        ),
+    ],
+)
+def test_schema_diff_handler_permissions(previous, current, expected_added):
+    """
+    Test that handler permissions added in the current schema are tracked in schema diffs.
+
+    Args:
+        previous: Previous schema state
+        current: Current schema state
+        expected_added: Expected added permissions, or None if nothing is reported
+    """
+    actual = schema_diff(previous, current, print_diff_to_console=False).get(
+        "handlerPermissions"
+    )
+    if expected_added is None:
+        assert actual is None
+    else:
+        assert actual == {"added": expected_added}

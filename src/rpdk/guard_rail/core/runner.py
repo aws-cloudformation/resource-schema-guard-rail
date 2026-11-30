@@ -81,6 +81,7 @@ def __exec_rules__(schema: Dict):
     def __exec__(rules: str):
         guard_result = cfn_guard_rs.run_checks(schema, rules)
         tag_path = schema.get("TaggingPath")
+        added_permissions = (schema.get("handlerPermissions") or {}).get("added")
 
         def __render_output(evaluation_result: object):
             def __add_item__(rule_name: str, mapping: Mapping, result: Any):
@@ -100,6 +101,10 @@ def __exec_rules__(schema: Dict):
                             _path = check.path
                             if _check_id == "TAG016" and tag_path:
                                 _path = tag_path
+                            if _check_id == "PER100" and added_permissions:
+                                _path = "/handlerPermissions/added: " + ", ".join(
+                                    added_permissions
+                                )
 
                             rule_result = GuardRuleResult(
                                 check_id=_check_id,

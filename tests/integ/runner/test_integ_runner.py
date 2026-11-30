@@ -1582,3 +1582,84 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
         assert (
             non_compliant_result == compliance_result.non_compliant[non_compliant_rule]
         ), f"Mismatch in violations for rule '{non_compliant_rule}'"
+
+
+@pytest.mark.parametrize(
+    "previous_schema,current_schema,collected_rules,non_compliant_rules,warning_rules",
+    [
+        # Test Case: PER100 - New permission added to an existing handler
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {"create": {"permissions": ["s3:GetObject"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]}
+                },
+            },
+            [],
+            {
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
+                        check_id="PER100",
+                        message=(
+                            "handlers MUST NOT require new IAM permissions: customer roles "
+                            "scoped to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an exception for PER100"
+                        ),
+                        path="/handlerPermissions/added: kms:Decrypt",
+                    )
+                }
+            },
+            [],
+        ),
+        # Test Case: Removing a permission (should be compliant)
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]}
+                },
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {"create": {"permissions": ["s3:GetObject"]}},
+            },
+            [],
+            {},
+            [],
+        ),
+    ],
+)
+def test_exec_compliance_stateful_handler_permissions(
+    previous_schema, current_schema, collected_rules, non_compliant_rules, warning_rules
+):
+    """Test handler permissions backward compatibility guard rule (PER100)"""
+    payload: Stateful = Stateful(
+        previous_schema=previous_schema,
+        current_schema=current_schema,
+        rules=collected_rules,
+        print_diff_to_console=False,
+    )
+    compliance_result = exec_compliance(payload)[0]
+
+    # If no violations expected, assert non_compliant is empty
+    if not non_compliant_rules:
+        assert (
+            not compliance_result.non_compliant
+        ), f"Expected no violations but got: {compliance_result.non_compliant}"
+
+    # Check each expected violation
+    for non_compliant_rule, non_compliant_result in non_compliant_rules.items():
+        assert (
+            non_compliant_rule in compliance_result.non_compliant
+        ), f"Expected rule '{non_compliant_rule}' not found in violations"
+        assert (
+            non_compliant_result == compliance_result.non_compliant[non_compliant_rule]
+        ), f"Mismatch in violations for rule '{non_compliant_rule}'"
