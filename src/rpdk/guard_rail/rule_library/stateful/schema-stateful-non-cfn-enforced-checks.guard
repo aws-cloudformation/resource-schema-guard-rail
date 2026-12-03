@@ -18,3 +18,15 @@ rule ensure_default_values_have_not_changed when default exists
     }
     >>
 }
+
+rule ensure_no_new_handler_permissions when handlerPermissions exists
+{
+    handlerPermissions.added !exists
+    <<
+    {
+        "result": "NON_COMPLIANT",
+        "check_id": "PER100",
+        "message": "handlers MUST NOT require new IAM permissions: customer roles scoped to the previous permission set will fail. To ship intentionally, the resource owner must record an exception for PER100"
+    }
+    >>
+}
