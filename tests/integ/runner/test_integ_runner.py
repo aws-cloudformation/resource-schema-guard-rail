@@ -1611,7 +1611,7 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
                             "scoped to the previous permission set will fail. To ship "
                             "intentionally, the resource owner must record an exception for PER100"
                         ),
-                        path="/handlerPermissions/added: kms:Decrypt",
+                        path="/handlerPermissions/added",
                     )
                 }
             },
