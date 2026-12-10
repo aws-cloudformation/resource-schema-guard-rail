@@ -1262,19 +1262,19 @@ def test_schema_diff_tagging_metadata_changes(
 
 
 @pytest.mark.parametrize(
-    "previous, current, expected_added",
+    "previous, current, expected_diff",
     [
         # Test Case: Action added to an existing handler
         (
             {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
             {"handlers": {"create": {"permissions": ["s3:GetObject", "s3:PutObject"]}}},
-            ["s3:PutObject"],
+            {"added": ["/handlers/create/permissions/s3:PutObject"]},
         ),
         # Test Case: Action only removed
         (
             {"handlers": {"create": {"permissions": ["s3:GetObject", "s3:PutObject"]}}},
             {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
-            None,
+            {"removed": ["/handlers/create/permissions/s3:PutObject"]},
         ),
         # Test Case: Actions reordered
         (
@@ -1282,11 +1282,14 @@ def test_schema_diff_tagging_metadata_changes(
             {"handlers": {"create": {"permissions": ["s3:PutObject", "s3:GetObject"]}}},
             None,
         ),
-        # Test Case: Case-only change
+        # Test Case: Case-only change is compared as an exact string
         (
             {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
             {"handlers": {"create": {"permissions": ["S3:getobject"]}}},
-            None,
+            {
+                "removed": ["/handlers/create/permissions/s3:GetObject"],
+                "added": ["/handlers/create/permissions/S3:getobject"],
+            },
         ),
         # Test Case: Action moved between handlers
         (
@@ -1302,9 +1305,28 @@ def test_schema_diff_tagging_metadata_changes(
                     "read": {"permissions": ["s3:GetObject", "s3:PutObject"]},
                 }
             },
-            None,
+            {
+                "removed": ["/handlers/create/permissions/s3:PutObject"],
+                "added": ["/handlers/read/permissions/s3:PutObject"],
+            },
         ),
-        # Test Case: New handler with one old and one new action
+        # Test Case: Action already used by one handler is newly requested by another
+        (
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "update": {"permissions": ["s3:ListBucket"]},
+                }
+            },
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "update": {"permissions": ["s3:ListBucket", "s3:GetObject"]},
+                }
+            },
+            {"added": ["/handlers/update/permissions/s3:GetObject"]},
+        ),
+        # Test Case: New handler reports all of its actions
         (
             {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
             {
@@ -1313,19 +1335,30 @@ def test_schema_diff_tagging_metadata_changes(
                     "update": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
                 }
             },
-            ["kms:Decrypt"],
+            {
+                "added": [
+                    "/handlers/update/permissions/s3:GetObject",
+                    "/handlers/update/permissions/kms:Decrypt",
+                ]
+            },
         ),
-        # Test Case: Previous wildcard covers new action
+        # Test Case: Previous wildcard replaced by a narrower action
         (
             {"handlers": {"create": {"permissions": ["s3:*"]}}},
             {"handlers": {"create": {"permissions": ["s3:PutObject"]}}},
-            None,
+            {
+                "removed": ["/handlers/create/permissions/s3:*"],
+                "added": ["/handlers/create/permissions/s3:PutObject"],
+            },
         ),
         # Test Case: New wildcard replaces a narrower action
         (
             {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
             {"handlers": {"create": {"permissions": ["s3:*"]}}},
-            ["s3:*"],
+            {
+                "removed": ["/handlers/create/permissions/s3:GetObject"],
+                "added": ["/handlers/create/permissions/s3:*"],
+            },
         ),
         # Test Case: Previous schema has no handlers
         (
@@ -1333,21 +1366,28 @@ def test_schema_diff_tagging_metadata_changes(
             {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
             None,
         ),
+        # Test Case: Permissions added to an existing handler without any
+        (
+            {"handlers": {"create": {"timeoutInMinutes": 5}}},
+            {
+                "handlers": {
+                    "create": {"timeoutInMinutes": 5, "permissions": ["s3:GetObject"]}
+                }
+            },
+            {"added": ["/handlers/create/permissions/s3:GetObject"]},
+        ),
     ],
 )
-def test_schema_diff_handler_permissions(previous, current, expected_added):
+def test_schema_diff_handler_permissions(previous, current, expected_diff):
     """
-    Test that handler permissions added in the current schema are tracked in schema diffs.
+    Test that handler permission changes are tracked per handler in schema diffs.
 
     Args:
         previous: Previous schema state
         current: Current schema state
-        expected_added: Expected added permissions, or None if nothing is reported
+        expected_diff: Expected handlerPermissions diff, or None if nothing is reported
     """
     actual = schema_diff(previous, current, print_diff_to_console=False).get(
         "handlerPermissions"
     )
-    if expected_added is None:
-        assert actual is None
-    else:
-        assert actual == {"added": expected_added}
+    assert actual == expected_diff

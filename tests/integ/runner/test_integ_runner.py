@@ -1635,6 +1635,40 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
             {},
             [],
         ),
+        # Test Case: PER100 - Existing action newly requested by another handler
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "update": {"permissions": ["s3:ListBucket"]},
+                },
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "update": {"permissions": ["s3:ListBucket", "s3:GetObject"]},
+                },
+            },
+            [],
+            {
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
+                        check_id="PER100",
+                        message=(
+                            "handlers MUST NOT require new IAM permissions: customer roles "
+                            "scoped to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an exception for PER100"
+                        ),
+                        path="/handlerPermissions/added",
+                    )
+                }
+            },
+            [],
+        ),
     ],
 )
 def test_exec_compliance_stateful_handler_permissions(

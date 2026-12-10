@@ -118,9 +118,6 @@ def schema_diff(
     )
 
     meta_diff = _translate_meta_diff(deep_diff.to_dict())
-    added_permissions = _diff_handler_permissions(previous_schema, current_schema)
-    if added_permissions:
-        meta_diff[HANDLER_PERMISSIONS] = {DIFFKEYS.ADDED: added_permissions}
     if print_diff_to_console:
         console.rule("[bold red][GENERATED DIFF BETWEEN SCHEMAS]")
         console.print(
@@ -131,39 +128,6 @@ def schema_diff(
             soft_wrap=True,
         )
     return meta_diff
-
-
-def _diff_handler_permissions(
-    previous_schema: Dict[str, Any], current_schema: Dict[str, Any]
-):
-    """Returns current handler permissions not covered by any previous one.
-    Permissions are unioned across handlers, so moving an action between
-    handlers is not a change; previous entries are matched as IAM globs"""
-    if not isinstance(previous_schema.get("handlers"), dict):
-        return []
-
-    def __permissions(schema):
-        handlers = schema.get("handlers")
-        if not isinstance(handlers, dict):
-            return set()
-        result = set()
-        for handler in handlers.values():
-            permissions = (
-                handler.get("permissions") if isinstance(handler, dict) else None
-            )
-            if isinstance(permissions, list):
-                result.update(p for p in permissions if isinstance(p, str))
-        return result
-
-    previous_patterns = [
-        re.escape(p.lower()).replace(r"\*", ".*").replace(r"\?", ".")
-        for p in __permissions(previous_schema)
-    ]
-    return sorted(
-        action
-        for action in __permissions(current_schema)
-        if not any(re.fullmatch(p, action.lower()) for p in previous_patterns)
-    )
 
 
 def _is_combiner_property(path_list):
@@ -192,6 +156,21 @@ def _is_resource_property(path_list):
 def _is_cfn_construct(path_list):
     """This method defines cfn constructs"""
     return len(path_list) == 1 and path_list[0] in cfn_list_constructs
+
+
+def _is_handler(path_list):
+    """This method defines a single handler, e.g. handlers/create"""
+    return len(path_list) == 2 and path_list[0] == "handlers"
+
+
+def _is_handler_permissions(path_list):
+    """This method defines a handler's permissions list,
+    e.g. handlers/create/permissions"""
+    return (
+        len(path_list) == 3
+        and path_list[0] == "handlers"
+        and path_list[-1] == "permissions"
+    )
 
 
 def _is_json_construct(path_list):
@@ -248,6 +227,22 @@ def _add_item(
             schema_meta_diff[result_key][change_key] = list(result_value)
         else:
             schema_meta_diff[result_key][change_key] = [result_value]
+
+
+def _add_handler_permissions(
+    schema_meta_diff: Dict[str, Any],
+    change_key: str,
+    path_list: list,
+    permissions: Any,
+):
+    """Appends a handler's permissions to the meta diff as
+    /handlers/<handler>/permissions/<action> paths;
+    non-string entries (e.g. from type changes) are skipped"""
+    if not isinstance(permissions, (list, tuple)):
+        permissions = [permissions]
+    paths = [_get_path(path_list + [p]) for p in permissions if isinstance(p, str)]
+    if paths:
+        _add_item(schema_meta_diff, HANDLER_PERMISSIONS, change_key, paths)
 
 
 def _traverse_nested_properties(
@@ -332,6 +327,8 @@ def _translate_iterable_change(
                 )
             if _is_cfn_construct(path_list):
                 _add_item(schema_meta_diff, path_list[0], diffkey, value)
+            if _is_handler_permissions(path_list):
+                _add_handler_permissions(schema_meta_diff, diffkey, path_list, value)
 
             if _is_json_construct(path_list):
                 _add_item(
@@ -387,6 +384,15 @@ def _translate_dict_change(
             if _is_cfn_object_construct(path_list):
 
                 _add_item(schema_meta_diff, path_list[0], diffkey, True)
+            if _is_handler(path_list) and isinstance(value, dict):
+                _add_handler_permissions(
+                    schema_meta_diff,
+                    diffkey,
+                    path_list + ["permissions"],
+                    value.get("permissions"),
+                )
+            if _is_handler_permissions(path_list):
+                _add_handler_permissions(schema_meta_diff, diffkey, path_list, value)
             if _is_tagging_property(path_list):
                 # Track nested tagging properties in flat structure
                 # For removed/added: tagging: {removed: ['/tagging/taggable', ...]}
@@ -477,6 +483,19 @@ def _translate_values_changed_diff_(schema_meta_diff, diff_value):
                 schema_meta_diff,
                 path_list[0],
                 DIFFKEYS.ADDED,
+                value[DIFFKEYS.NEW_VALUE],
+            )
+        if _is_handler_permissions(path_list):
+            _add_handler_permissions(
+                schema_meta_diff,
+                DIFFKEYS.REMOVED,
+                path_list,
+                value[DIFFKEYS.OLD_VALUE],
+            )
+            _add_handler_permissions(
+                schema_meta_diff,
+                DIFFKEYS.ADDED,
+                path_list,
                 value[DIFFKEYS.NEW_VALUE],
             )
         if _is_tagging_property(path_list):
