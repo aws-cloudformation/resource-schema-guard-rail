@@ -373,15 +373,17 @@ def _translate_dict_change(
             if _is_cfn_object_construct(path_list):
 
                 _add_item(schema_meta_diff, path_list[0], diffkey, True)
-            if _is_handler(path_list) and isinstance(value, dict):
-                permissions = value.get("permissions")
+            if _is_handler(path_list) or _is_handler_permissions(path_list):
+                permissions = (
+                    value.get("permissions") if isinstance(value, dict) else value
+                )
                 if isinstance(permissions, list):
                     for permission in permissions:
                         _add_item(
                             schema_meta_diff,
                             path_list[0],
                             diffkey,
-                            _get_path(path_list + ["permissions", str(permission)]),
+                            _get_path(path_list[:2] + ["permissions", str(permission)]),
                         )
             if _is_tagging_property(path_list):
                 # Track nested tagging properties in flat structure

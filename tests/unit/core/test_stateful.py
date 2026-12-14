@@ -1366,7 +1366,7 @@ def test_schema_diff_tagging_metadata_changes(
             {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
             None,
         ),
-        # Test Case: permissions key added to an existing handler is not reported (by design)
+        # Test Case: permissions key added to an existing handler
         (
             {"handlers": {"create": {"timeoutInMinutes": 5}}},
             {
@@ -1374,7 +1374,7 @@ def test_schema_diff_tagging_metadata_changes(
                     "create": {"timeoutInMinutes": 5, "permissions": ["s3:GetObject"]}
                 }
             },
-            None,
+            {"added": ["/handlers/create/permissions/s3:GetObject"]},
         ),
     ],
 )

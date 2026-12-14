@@ -1607,9 +1607,10 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
                     GuardRuleResult(
                         check_id="PER101",
                         message=(
-                            "non-read handlers MUST NOT require new IAM permissions unless a new "
-                            "property is added: customer roles scoped to the previous permission set "
-                            "will fail. To ship intentionally, the resource owner must record an "
+                            "non-read handlers MUST NOT require new IAM permissions "
+                            "unless a property is added or removed: customer roles "
+                            "scoped to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an "
                             "exception for PER101"
                         ),
                         path="/handlers/added/0",
@@ -1660,9 +1661,10 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
                     GuardRuleResult(
                         check_id="PER101",
                         message=(
-                            "non-read handlers MUST NOT require new IAM permissions unless a new "
-                            "property is added: customer roles scoped to the previous permission set "
-                            "will fail. To ship intentionally, the resource owner must record an "
+                            "non-read handlers MUST NOT require new IAM permissions "
+                            "unless a property is added or removed: customer roles "
+                            "scoped to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an "
                             "exception for PER101"
                         ),
                         path="/handlers/added/0",
@@ -1741,9 +1743,10 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
                     GuardRuleResult(
                         check_id="PER101",
                         message=(
-                            "non-read handlers MUST NOT require new IAM permissions unless a new "
-                            "property is added: customer roles scoped to the previous permission set "
-                            "will fail. To ship intentionally, the resource owner must record an "
+                            "non-read handlers MUST NOT require new IAM permissions "
+                            "unless a property is added or removed: customer roles "
+                            "scoped to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an "
                             "exception for PER101"
                         ),
                         path="/handlers/added/0",
@@ -1757,6 +1760,32 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
                         ),
                         path="/handlers/added/1",
                     ),
+                }
+            },
+            [],
+        ),
+        # Test Case: New permission on a non-read handler with a removed property
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}, "Name": {"type": "string"}},
+                "handlers": {"create": {"permissions": ["s3:GetObject"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]}
+                },
+            },
+            [],
+            {
+                "ensure_old_property_not_removed": {
+                    GuardRuleResult(
+                        check_id="PR001",
+                        message="Resource properties MUST NOT be removed",
+                        path="/properties/removed",
+                    )
                 }
             },
             [],
@@ -1775,11 +1804,10 @@ def test_exec_compliance_stateful_handler_permissions(
     )
     compliance_result = exec_compliance(payload)[0]
 
-    # If no violations expected, assert non_compliant is empty
-    if not non_compliant_rules:
-        assert (
-            not compliance_result.non_compliant
-        ), f"Expected no violations but got: {compliance_result.non_compliant}"
+    # Exactly the expected rules are violated, so an absent rule is asserted too
+    expected_rules = set(non_compliant_rules)
+    actual_rules = set(compliance_result.non_compliant)
+    assert actual_rules == expected_rules, f"Unexpected violation set: {actual_rules}"
 
     # Check each expected violation
     for non_compliant_rule, non_compliant_result in non_compliant_rules.items():
