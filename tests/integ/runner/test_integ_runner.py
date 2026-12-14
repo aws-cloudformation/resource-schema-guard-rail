@@ -1608,8 +1608,8 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
                         check_id="PER101",
                         message=(
                             "non-read handlers MUST NOT require new IAM permissions "
-                            "unless a property is added or removed: customer roles "
-                            "scoped to the previous permission set will fail. To ship "
+                            "unless a new property is added: customer roles scoped "
+                            "to the previous permission set will fail. To ship "
                             "intentionally, the resource owner must record an "
                             "exception for PER101"
                         ),
@@ -1662,8 +1662,8 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
                         check_id="PER101",
                         message=(
                             "non-read handlers MUST NOT require new IAM permissions "
-                            "unless a property is added or removed: customer roles "
-                            "scoped to the previous permission set will fail. To ship "
+                            "unless a new property is added: customer roles scoped "
+                            "to the previous permission set will fail. To ship "
                             "intentionally, the resource owner must record an "
                             "exception for PER101"
                         ),
@@ -1744,8 +1744,8 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
                         check_id="PER101",
                         message=(
                             "non-read handlers MUST NOT require new IAM permissions "
-                            "unless a property is added or removed: customer roles "
-                            "scoped to the previous permission set will fail. To ship "
+                            "unless a new property is added: customer roles scoped "
+                            "to the previous permission set will fail. To ship "
                             "intentionally, the resource owner must record an "
                             "exception for PER101"
                         ),
@@ -1764,7 +1764,7 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
             },
             [],
         ),
-        # Test Case: New permission on a non-read handler with a removed property
+        # Test Case: PER101 - A removed property does not exempt a new permission
         (
             {
                 "typeName": "AWS::Test::Resource",
@@ -1786,7 +1786,20 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
                         message="Resource properties MUST NOT be removed",
                         path="/properties/removed",
                     )
-                }
+                },
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
+                        check_id="PER101",
+                        message=(
+                            "non-read handlers MUST NOT require new IAM permissions "
+                            "unless a new property is added: customer roles scoped "
+                            "to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an "
+                            "exception for PER101"
+                        ),
+                        path="/handlers/added/0",
+                    )
+                },
             },
             [],
         ),
