@@ -52,7 +52,7 @@ class DIFFKEYS:
 
 
 PROPERTIES = "properties"
-HANDLER_PERMISSIONS = "handlerPermissions"
+HANDLERS = "handlers"
 cfn_list_constructs = {
     "primaryIdentifier",
     "readOnlyProperties",
@@ -160,7 +160,7 @@ def _is_cfn_construct(path_list):
 
 def _is_handler(path_list):
     """This method defines a single handler, e.g. handlers/create"""
-    return len(path_list) == 2 and path_list[0] == "handlers"
+    return len(path_list) == 2 and path_list[0] == HANDLERS
 
 
 def _is_handler_permissions(path_list):
@@ -168,7 +168,7 @@ def _is_handler_permissions(path_list):
     e.g. handlers/create/permissions"""
     return (
         len(path_list) == 3
-        and path_list[0] == "handlers"
+        and path_list[0] == HANDLERS
         and path_list[-1] == "permissions"
     )
 
@@ -227,22 +227,6 @@ def _add_item(
             schema_meta_diff[result_key][change_key] = list(result_value)
         else:
             schema_meta_diff[result_key][change_key] = [result_value]
-
-
-def _add_handler_permissions(
-    schema_meta_diff: Dict[str, Any],
-    change_key: str,
-    path_list: list,
-    permissions: Any,
-):
-    """Appends a handler's permissions to the meta diff as
-    /handlers/<handler>/permissions/<action> paths;
-    non-string entries (e.g. from type changes) are skipped"""
-    if not isinstance(permissions, (list, tuple)):
-        permissions = [permissions]
-    paths = [_get_path(path_list + [p]) for p in permissions if isinstance(p, str)]
-    if paths:
-        _add_item(schema_meta_diff, HANDLER_PERMISSIONS, change_key, paths)
 
 
 def _traverse_nested_properties(
@@ -328,7 +312,12 @@ def _translate_iterable_change(
             if _is_cfn_construct(path_list):
                 _add_item(schema_meta_diff, path_list[0], diffkey, value)
             if _is_handler_permissions(path_list):
-                _add_handler_permissions(schema_meta_diff, diffkey, path_list, value)
+                _add_item(
+                    schema_meta_diff,
+                    path_list[0],
+                    diffkey,
+                    _get_path(path_list + [str(value)]),
+                )
 
             if _is_json_construct(path_list):
                 _add_item(
@@ -385,14 +374,15 @@ def _translate_dict_change(
 
                 _add_item(schema_meta_diff, path_list[0], diffkey, True)
             if _is_handler(path_list) and isinstance(value, dict):
-                _add_handler_permissions(
-                    schema_meta_diff,
-                    diffkey,
-                    path_list + ["permissions"],
-                    value.get("permissions"),
-                )
-            if _is_handler_permissions(path_list):
-                _add_handler_permissions(schema_meta_diff, diffkey, path_list, value)
+                permissions = value.get("permissions")
+                if isinstance(permissions, list):
+                    for permission in permissions:
+                        _add_item(
+                            schema_meta_diff,
+                            path_list[0],
+                            diffkey,
+                            _get_path(path_list + ["permissions", str(permission)]),
+                        )
             if _is_tagging_property(path_list):
                 # Track nested tagging properties in flat structure
                 # For removed/added: tagging: {removed: ['/tagging/taggable', ...]}
@@ -486,17 +476,17 @@ def _translate_values_changed_diff_(schema_meta_diff, diff_value):
                 value[DIFFKEYS.NEW_VALUE],
             )
         if _is_handler_permissions(path_list):
-            _add_handler_permissions(
+            _add_item(
                 schema_meta_diff,
+                path_list[0],
                 DIFFKEYS.REMOVED,
-                path_list,
-                value[DIFFKEYS.OLD_VALUE],
+                _get_path(path_list + [str(value[DIFFKEYS.OLD_VALUE])]),
             )
-            _add_handler_permissions(
+            _add_item(
                 schema_meta_diff,
+                path_list[0],
                 DIFFKEYS.ADDED,
-                path_list,
-                value[DIFFKEYS.NEW_VALUE],
+                _get_path(path_list + [str(value[DIFFKEYS.NEW_VALUE])]),
             )
         if _is_tagging_property(path_list):
             # Track changes to nested tagging properties in flat structure

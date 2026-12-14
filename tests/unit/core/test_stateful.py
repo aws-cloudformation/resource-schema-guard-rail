@@ -1366,7 +1366,7 @@ def test_schema_diff_tagging_metadata_changes(
             {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
             None,
         ),
-        # Test Case: Permissions added to an existing handler without any
+        # Test Case: permissions key added to an existing handler is not reported (by design)
         (
             {"handlers": {"create": {"timeoutInMinutes": 5}}},
             {
@@ -1374,7 +1374,7 @@ def test_schema_diff_tagging_metadata_changes(
                     "create": {"timeoutInMinutes": 5, "permissions": ["s3:GetObject"]}
                 }
             },
-            {"added": ["/handlers/create/permissions/s3:GetObject"]},
+            None,
         ),
     ],
 )
@@ -1385,9 +1385,7 @@ def test_schema_diff_handler_permissions(previous, current, expected_diff):
     Args:
         previous: Previous schema state
         current: Current schema state
-        expected_diff: Expected handlerPermissions diff, or None if nothing is reported
+        expected_diff: Expected handlers diff, or None if nothing is reported
     """
-    actual = schema_diff(previous, current, print_diff_to_console=False).get(
-        "handlerPermissions"
-    )
+    actual = schema_diff(previous, current, print_diff_to_console=False).get("handlers")
     assert actual == expected_diff

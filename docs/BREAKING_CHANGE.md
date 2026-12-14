@@ -78,4 +78,5 @@
 |----------|-------------|------------------------------------------------------------|
 |`ensure_default_values_have_not_changed`|`TFDF001`| `"cannot remove default values from properties"`                |
 ||`TFDF002`|`"cannot change default values"`|
-|`ensure_no_new_handler_permissions`|`PER100`|`"handlers MUST NOT require new IAM permissions: customer roles scoped to the previous permission set will fail. To ship intentionally, the resource owner must record an exception for PER100"`|
+|`ensure_no_new_handler_permissions`|`PER100`|`"read handler MUST NOT require new IAM permissions: customer roles scoped to the previous permission set will fail. To ship intentionally, the resource owner must record an exception for PER100"`|
+||`PER101`|`"non-read handlers MUST NOT require new IAM permissions unless a new property is added: customer roles scoped to the previous permission set will fail. To ship intentionally, the resource owner must record an exception for PER101"`|

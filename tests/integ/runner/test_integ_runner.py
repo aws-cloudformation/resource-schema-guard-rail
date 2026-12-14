@@ -1587,7 +1587,7 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
 @pytest.mark.parametrize(
     "previous_schema,current_schema,collected_rules,non_compliant_rules,warning_rules",
     [
-        # Test Case: PER100 - New permission added to an existing handler
+        # Test Case: PER101 - New permission added to an existing handler
         (
             {
                 "typeName": "AWS::Test::Resource",
@@ -1605,14 +1605,15 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
             {
                 "ensure_no_new_handler_permissions": {
                     GuardRuleResult(
-                        check_id="PER100",
+                        check_id="PER101",
                         message=(
-                            "handlers MUST NOT require new IAM permissions: customer roles "
-                            "scoped to the previous permission set will fail. To ship "
-                            "intentionally, the resource owner must record an exception for PER100"
+                            "non-read handlers MUST NOT require new IAM permissions unless a new "
+                            "property is added: customer roles scoped to the previous permission set "
+                            "will fail. To ship intentionally, the resource owner must record an "
+                            "exception for PER101"
                         ),
-                        path="/handlerPermissions/added",
-                    )
+                        path="/handlers/added/0",
+                    ),
                 }
             },
             [],
@@ -1635,7 +1636,7 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
             {},
             [],
         ),
-        # Test Case: PER100 - Existing action newly requested by another handler
+        # Test Case: PER101 - Existing action newly requested by another handler
         (
             {
                 "typeName": "AWS::Test::Resource",
@@ -1657,14 +1658,105 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
             {
                 "ensure_no_new_handler_permissions": {
                     GuardRuleResult(
+                        check_id="PER101",
+                        message=(
+                            "non-read handlers MUST NOT require new IAM permissions unless a new "
+                            "property is added: customer roles scoped to the previous permission set "
+                            "will fail. To ship intentionally, the resource owner must record an "
+                            "exception for PER101"
+                        ),
+                        path="/handlers/added/0",
+                    ),
+                }
+            },
+            [],
+        ),
+        # Test Case: PER100 - New permission on the read handler, even with a new property
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {"read": {"permissions": ["s3:GetObject"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}, "Name": {"type": "string"}},
+                "handlers": {"read": {"permissions": ["s3:GetObject", "kms:Decrypt"]}},
+            },
+            [],
+            {
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
                         check_id="PER100",
                         message=(
-                            "handlers MUST NOT require new IAM permissions: customer roles "
+                            "read handler MUST NOT require new IAM permissions: customer roles "
                             "scoped to the previous permission set will fail. To ship "
                             "intentionally, the resource owner must record an exception for PER100"
                         ),
-                        path="/handlerPermissions/added",
-                    )
+                        path="/handlers/added/0",
+                    ),
+                }
+            },
+            [],
+        ),
+        # Test Case: New permission on a non-read handler with a new property (should be compliant)
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {"create": {"permissions": ["s3:GetObject"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}, "Name": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]}
+                },
+            },
+            [],
+            {},
+            [],
+        ),
+        # Test Case: PER100 and PER101 - New permission on read and create handlers
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "read": {"permissions": ["s3:GetObject"]},
+                },
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
+                    "read": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
+                },
+            },
+            [],
+            {
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
+                        check_id="PER101",
+                        message=(
+                            "non-read handlers MUST NOT require new IAM permissions unless a new "
+                            "property is added: customer roles scoped to the previous permission set "
+                            "will fail. To ship intentionally, the resource owner must record an "
+                            "exception for PER101"
+                        ),
+                        path="/handlers/added/0",
+                    ),
+                    GuardRuleResult(
+                        check_id="PER100",
+                        message=(
+                            "read handler MUST NOT require new IAM permissions: customer roles "
+                            "scoped to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an exception for PER100"
+                        ),
+                        path="/handlers/added/1",
+                    ),
                 }
             },
             [],
@@ -1674,7 +1766,7 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
 def test_exec_compliance_stateful_handler_permissions(
     previous_schema, current_schema, collected_rules, non_compliant_rules, warning_rules
 ):
-    """Test handler permissions backward compatibility guard rule (PER100)"""
+    """Test handler permissions backward compatibility guard rule (PER100, PER101)"""
     payload: Stateful = Stateful(
         previous_schema=previous_schema,
         current_schema=current_schema,
