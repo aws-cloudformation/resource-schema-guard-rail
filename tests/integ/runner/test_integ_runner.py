@@ -1582,3 +1582,251 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
         assert (
             non_compliant_result == compliance_result.non_compliant[non_compliant_rule]
         ), f"Mismatch in violations for rule '{non_compliant_rule}'"
+
+
+@pytest.mark.parametrize(
+    "previous_schema,current_schema,collected_rules,non_compliant_rules,warning_rules",
+    [
+        # Test Case: PER101 - New permission added to an existing handler
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {"create": {"permissions": ["s3:GetObject"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]}
+                },
+            },
+            [],
+            {
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
+                        check_id="PER101",
+                        message=(
+                            "non-read handlers MUST NOT require new IAM permissions "
+                            "unless a new property is added: customer roles scoped "
+                            "to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an "
+                            "exception for PER101"
+                        ),
+                        path="/handlers/added/0",
+                    ),
+                }
+            },
+            [],
+        ),
+        # Test Case: Removing a permission (should be compliant)
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]}
+                },
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {"create": {"permissions": ["s3:GetObject"]}},
+            },
+            [],
+            {},
+            [],
+        ),
+        # Test Case: PER101 - Existing action newly requested by another handler
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "update": {"permissions": ["s3:ListBucket"]},
+                },
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "update": {"permissions": ["s3:ListBucket", "s3:GetObject"]},
+                },
+            },
+            [],
+            {
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
+                        check_id="PER101",
+                        message=(
+                            "non-read handlers MUST NOT require new IAM permissions "
+                            "unless a new property is added: customer roles scoped "
+                            "to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an "
+                            "exception for PER101"
+                        ),
+                        path="/handlers/added/0",
+                    ),
+                }
+            },
+            [],
+        ),
+        # Test Case: PER100 - New permission on the read handler, even with a new property
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {"read": {"permissions": ["s3:GetObject"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}, "Name": {"type": "string"}},
+                "handlers": {"read": {"permissions": ["s3:GetObject", "kms:Decrypt"]}},
+            },
+            [],
+            {
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
+                        check_id="PER100",
+                        message=(
+                            "read handler MUST NOT require new IAM permissions: customer roles "
+                            "scoped to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an exception for PER100"
+                        ),
+                        path="/handlers/added/0",
+                    ),
+                }
+            },
+            [],
+        ),
+        # Test Case: New permission on a non-read handler with a new property (should be compliant)
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {"create": {"permissions": ["s3:GetObject"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}, "Name": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]}
+                },
+            },
+            [],
+            {},
+            [],
+        ),
+        # Test Case: PER100 and PER101 - New permission on read and create handlers
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "read": {"permissions": ["s3:GetObject"]},
+                },
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
+                    "read": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
+                },
+            },
+            [],
+            {
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
+                        check_id="PER101",
+                        message=(
+                            "non-read handlers MUST NOT require new IAM permissions "
+                            "unless a new property is added: customer roles scoped "
+                            "to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an "
+                            "exception for PER101"
+                        ),
+                        path="/handlers/added/0",
+                    ),
+                    GuardRuleResult(
+                        check_id="PER100",
+                        message=(
+                            "read handler MUST NOT require new IAM permissions: customer roles "
+                            "scoped to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an exception for PER100"
+                        ),
+                        path="/handlers/added/1",
+                    ),
+                }
+            },
+            [],
+        ),
+        # Test Case: PER101 - A removed property does not exempt a new permission
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}, "Name": {"type": "string"}},
+                "handlers": {"create": {"permissions": ["s3:GetObject"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]}
+                },
+            },
+            [],
+            {
+                "ensure_old_property_not_removed": {
+                    GuardRuleResult(
+                        check_id="PR001",
+                        message="Resource properties MUST NOT be removed",
+                        path="/properties/removed",
+                    )
+                },
+                "ensure_no_new_handler_permissions": {
+                    GuardRuleResult(
+                        check_id="PER101",
+                        message=(
+                            "non-read handlers MUST NOT require new IAM permissions "
+                            "unless a new property is added: customer roles scoped "
+                            "to the previous permission set will fail. To ship "
+                            "intentionally, the resource owner must record an "
+                            "exception for PER101"
+                        ),
+                        path="/handlers/added/0",
+                    )
+                },
+            },
+            [],
+        ),
+    ],
+)
+def test_exec_compliance_stateful_handler_permissions(
+    previous_schema, current_schema, collected_rules, non_compliant_rules, warning_rules
+):
+    """Test handler permissions backward compatibility guard rule (PER100, PER101)"""
+    payload: Stateful = Stateful(
+        previous_schema=previous_schema,
+        current_schema=current_schema,
+        rules=collected_rules,
+        print_diff_to_console=False,
+    )
+    compliance_result = exec_compliance(payload)[0]
+
+    # Exactly the expected rules are violated, so an absent rule is asserted too
+    expected_rules = set(non_compliant_rules)
+    actual_rules = set(compliance_result.non_compliant)
+    assert actual_rules == expected_rules, f"Unexpected violation set: {actual_rules}"
+
+    # Check each expected violation
+    for non_compliant_rule, non_compliant_result in non_compliant_rules.items():
+        assert (
+            non_compliant_rule in compliance_result.non_compliant
+        ), f"Expected rule '{non_compliant_rule}' not found in violations"
+        assert (
+            non_compliant_result == compliance_result.non_compliant[non_compliant_rule]
+        ), f"Mismatch in violations for rule '{non_compliant_rule}'"

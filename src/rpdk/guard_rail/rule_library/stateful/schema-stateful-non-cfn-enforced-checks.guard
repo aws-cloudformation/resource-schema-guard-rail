@@ -18,3 +18,26 @@ rule ensure_default_values_have_not_changed when default exists
     }
     >>
 }
+
+rule ensure_no_new_handler_permissions when handlers.added exists
+{
+    handlers.added[*] != /^\/handlers\/read\/.+$/
+    <<
+    {
+        "result": "NON_COMPLIANT",
+        "check_id": "PER100",
+        "message": "read handler MUST NOT require new IAM permissions: customer roles scoped to the previous permission set will fail. To ship intentionally, the resource owner must record an exception for PER100"
+    }
+    >>
+
+    when properties.added !exists {
+        handlers.added[*] == /^\/handlers\/read\/.+$/
+        <<
+        {
+            "result": "NON_COMPLIANT",
+            "check_id": "PER101",
+            "message": "non-read handlers MUST NOT require new IAM permissions unless a new property is added: customer roles scoped to the previous permission set will fail. To ship intentionally, the resource owner must record an exception for PER101"
+        }
+        >>
+    }
+}

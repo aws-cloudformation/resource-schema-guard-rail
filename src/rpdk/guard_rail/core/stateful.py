@@ -52,6 +52,7 @@ class DIFFKEYS:
 
 
 PROPERTIES = "properties"
+HANDLERS = "handlers"
 cfn_list_constructs = {
     "primaryIdentifier",
     "readOnlyProperties",
@@ -155,6 +156,21 @@ def _is_resource_property(path_list):
 def _is_cfn_construct(path_list):
     """This method defines cfn constructs"""
     return len(path_list) == 1 and path_list[0] in cfn_list_constructs
+
+
+def _is_handler(path_list):
+    """This method defines a single handler, e.g. handlers/create"""
+    return len(path_list) == 2 and path_list[0] == HANDLERS
+
+
+def _is_handler_permissions(path_list):
+    """This method defines a handler's permissions list,
+    e.g. handlers/create/permissions"""
+    return (
+        len(path_list) == 3
+        and path_list[0] == HANDLERS
+        and path_list[-1] == "permissions"
+    )
 
 
 def _is_json_construct(path_list):
@@ -295,6 +311,13 @@ def _translate_iterable_change(
                 )
             if _is_cfn_construct(path_list):
                 _add_item(schema_meta_diff, path_list[0], diffkey, value)
+            if _is_handler_permissions(path_list):
+                _add_item(
+                    schema_meta_diff,
+                    path_list[0],
+                    diffkey,
+                    _get_path(path_list + [str(value)]),
+                )
 
             if _is_json_construct(path_list):
                 _add_item(
@@ -350,6 +373,18 @@ def _translate_dict_change(
             if _is_cfn_object_construct(path_list):
 
                 _add_item(schema_meta_diff, path_list[0], diffkey, True)
+            if _is_handler(path_list) or _is_handler_permissions(path_list):
+                permissions = (
+                    value.get("permissions") if isinstance(value, dict) else value
+                )
+                if isinstance(permissions, list):
+                    for permission in permissions:
+                        _add_item(
+                            schema_meta_diff,
+                            path_list[0],
+                            diffkey,
+                            _get_path(path_list[:2] + ["permissions", str(permission)]),
+                        )
             if _is_tagging_property(path_list):
                 # Track nested tagging properties in flat structure
                 # For removed/added: tagging: {removed: ['/tagging/taggable', ...]}
@@ -441,6 +476,19 @@ def _translate_values_changed_diff_(schema_meta_diff, diff_value):
                 path_list[0],
                 DIFFKEYS.ADDED,
                 value[DIFFKEYS.NEW_VALUE],
+            )
+        if _is_handler_permissions(path_list):
+            _add_item(
+                schema_meta_diff,
+                path_list[0],
+                DIFFKEYS.REMOVED,
+                _get_path(path_list + [str(value[DIFFKEYS.OLD_VALUE])]),
+            )
+            _add_item(
+                schema_meta_diff,
+                path_list[0],
+                DIFFKEYS.ADDED,
+                _get_path(path_list + [str(value[DIFFKEYS.NEW_VALUE])]),
             )
         if _is_tagging_property(path_list):
             # Track changes to nested tagging properties in flat structure
