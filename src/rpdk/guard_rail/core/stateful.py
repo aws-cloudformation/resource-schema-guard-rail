@@ -53,6 +53,9 @@ class DIFFKEYS:
 
 PROPERTIES = "properties"
 HANDLERS = "handlers"
+# Handlers the resource provider schema defines; other keys are not evaluated
+cfn_handlers = {"create", "read", "update", "delete", "list"}
+
 cfn_list_constructs = {
     "primaryIdentifier",
     "readOnlyProperties",
@@ -159,8 +162,13 @@ def _is_cfn_construct(path_list):
 
 
 def _is_handler(path_list):
-    """This method defines a single handler, e.g. handlers/create"""
-    return len(path_list) == 2 and path_list[0] == HANDLERS
+    """This method defines a single handler, e.g. handlers/create;
+    keys outside cfn_handlers are not evaluated"""
+    return (
+        len(path_list) == 2
+        and path_list[0] == HANDLERS
+        and path_list[1] in cfn_handlers
+    )
 
 
 def _is_handler_permissions(path_list):
@@ -169,6 +177,7 @@ def _is_handler_permissions(path_list):
     return (
         len(path_list) == 3
         and path_list[0] == HANDLERS
+        and path_list[1] in cfn_handlers
         and path_list[-1] == "permissions"
     )
 

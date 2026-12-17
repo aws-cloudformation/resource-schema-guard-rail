@@ -1803,6 +1803,47 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
             },
             [],
         ),
+        # Test Case: a handler key outside the provider schema is not evaluated
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {"read": {"permissions": ["s3:GetObject"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "read": {"permissions": ["s3:GetObject"]},
+                    "customHandler": {"permissions": ["s3:GetObject"]},
+                },
+            },
+            [],
+            {},
+            [],
+        ),
+        # Test Case: a new action on a handler key outside the provider schema
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "read": {"permissions": ["s3:GetObject"]},
+                    "customHandler": {"permissions": ["s3:GetObject"]},
+                },
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "handlers": {
+                    "read": {"permissions": ["s3:GetObject"]},
+                    "customHandler": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
+                },
+            },
+            [],
+            {},
+            [],
+        ),
     ],
 )
 def test_exec_compliance_stateful_handler_permissions(
