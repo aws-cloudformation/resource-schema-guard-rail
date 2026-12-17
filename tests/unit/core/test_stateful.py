@@ -1376,6 +1376,65 @@ def test_schema_diff_tagging_metadata_changes(
             },
             {"added": ["/handlers/create/permissions/s3:GetObject"]},
         ),
+        # Test Case: New handler key outside the provider schema is not reported
+        (
+            {"handlers": {"create": {"permissions": ["s3:GetObject"]}}},
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "customHandler": {"permissions": ["s3:GetObject"]},
+                }
+            },
+            None,
+        ),
+        # Test Case: New action on a handler key outside the provider schema
+        (
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "customHandler": {"permissions": ["s3:GetObject"]},
+                }
+            },
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "customHandler": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
+                }
+            },
+            None,
+        ),
+        # Test Case: Replaced action on a handler key outside the provider schema
+        (
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "customHandler": {"permissions": ["s3:GetObject"]},
+                }
+            },
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "customHandler": {"permissions": ["s3:*"]},
+                }
+            },
+            None,
+        ),
+        # Test Case: a handler key outside the provider schema does not hide other handlers
+        (
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject"]},
+                    "customHandler": {"permissions": ["s3:GetObject"]},
+                }
+            },
+            {
+                "handlers": {
+                    "create": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
+                    "customHandler": {"permissions": ["s3:GetObject", "kms:Decrypt"]},
+                }
+            },
+            {"added": ["/handlers/create/permissions/kms:Decrypt"]},
+        ),
     ],
 )
 def test_schema_diff_handler_permissions(previous, current, expected_diff):
