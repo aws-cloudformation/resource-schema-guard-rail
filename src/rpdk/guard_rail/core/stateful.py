@@ -101,6 +101,11 @@ native_constructs = {
     "default",
 }
 
+native_list_constructs = {
+    "enum",
+    "required",
+}
+
 
 def schema_diff(
     previous_json: Dict[str, Any],
@@ -518,16 +523,30 @@ def _translate_values_changed_diff_(schema_meta_diff, diff_value):
                     schema_meta_diff[parent_key][DIFFKEYS.CHANGED] = []
                 schema_meta_diff[parent_key][DIFFKEYS.CHANGED].append(change_value)
         if _is_json_construct(path_list):
-            _add_item(
-                schema_meta_diff,
-                path_list[-1],
-                DIFFKEYS.CHANGED,
-                {
-                    DIFFKEYS.PROPERTY: _get_path(path_list[:-1]),
-                    DIFFKEYS.OLD_VALUE: value[DIFFKEYS.OLD_VALUE],
-                    DIFFKEYS.NEW_VALUE: value[DIFFKEYS.NEW_VALUE],
-                },
-            )
+            if path_list[-1] in native_list_constructs:
+                _add_item(
+                    schema_meta_diff,
+                    path_list[-1],
+                    DIFFKEYS.REMOVED,
+                    value[DIFFKEYS.OLD_VALUE],
+                )
+                _add_item(
+                    schema_meta_diff,
+                    path_list[-1],
+                    DIFFKEYS.ADDED,
+                    value[DIFFKEYS.NEW_VALUE],
+                )
+            else:
+                _add_item(
+                    schema_meta_diff,
+                    path_list[-1],
+                    DIFFKEYS.CHANGED,
+                    {
+                        DIFFKEYS.PROPERTY: _get_path(path_list[:-1]),
+                        DIFFKEYS.OLD_VALUE: value[DIFFKEYS.OLD_VALUE],
+                        DIFFKEYS.NEW_VALUE: value[DIFFKEYS.NEW_VALUE],
+                    },
+                )
         if _is_cfn_leaf_construct(path_list):
             _add_item(
                 schema_meta_diff,
