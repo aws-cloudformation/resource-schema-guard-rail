@@ -1448,3 +1448,133 @@ def test_schema_diff_handler_permissions(previous, current, expected_diff):
     """
     actual = schema_diff(previous, current, print_diff_to_console=False).get("handlers")
     assert actual == expected_diff
+
+
+@pytest.mark.parametrize(
+    "previous, current, construct, expected_diff",
+    [
+        # enum: single element replaced at same index
+        (
+            {"properties": {"Status": {"type": "string", "enum": ["A", "B"]}}},
+            {"properties": {"Status": {"type": "string", "enum": ["A", "C"]}}},
+            "enum",
+            {"removed": ["B"], "added": ["C"]},
+        ),
+        # enum: element replaced and another added
+        (
+            {"properties": {"Status": {"type": "string", "enum": ["A", "B"]}}},
+            {"properties": {"Status": {"type": "string", "enum": ["A", "C", "D"]}}},
+            "enum",
+            {"removed": ["B"], "added": ["C", "D"]},
+        ),
+        # enum: all elements replaced
+        (
+            {"properties": {"Status": {"type": "string", "enum": ["A", "B"]}}},
+            {"properties": {"Status": {"type": "string", "enum": ["C", "D"]}}},
+            "enum",
+            {"removed": ["A", "B"], "added": ["C", "D"]},
+        ),
+        # enum: element type changed (TYPE_CHANGES)
+        (
+            {"properties": {"Status": {"enum": ["A", 1]}}},
+            {"properties": {"Status": {"enum": ["A", "1"]}}},
+            "enum",
+            {"removed": [1], "added": ["1"]},
+        ),
+        # enum: reorder only produces no diff
+        (
+            {"properties": {"Status": {"type": "string", "enum": ["A", "B"]}}},
+            {"properties": {"Status": {"type": "string", "enum": ["B", "A"]}}},
+            "enum",
+            None,
+        ),
+        # required (root): single element replaced at same index
+        (
+            {
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["X"],
+            },
+            {
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["Y"],
+            },
+            "required",
+            {"removed": ["X"], "added": ["Y"]},
+        ),
+        # required (root): element replaced and another removed
+        (
+            {
+                "properties": {
+                    "X": {"type": "string"},
+                    "Y": {"type": "string"},
+                    "Z": {"type": "string"},
+                },
+                "required": ["X", "Y"],
+            },
+            {
+                "properties": {
+                    "X": {"type": "string"},
+                    "Y": {"type": "string"},
+                    "Z": {"type": "string"},
+                },
+                "required": ["Z"],
+            },
+            "required",
+            {"removed": ["X", "Y"], "added": ["Z"]},
+        ),
+        # required (nested): single element replaced at same index
+        (
+            {
+                "properties": {
+                    "Obj": {
+                        "type": "object",
+                        "properties": {
+                            "P": {"type": "string"},
+                            "Q": {"type": "string"},
+                        },
+                        "required": ["P"],
+                    }
+                }
+            },
+            {
+                "properties": {
+                    "Obj": {
+                        "type": "object",
+                        "properties": {
+                            "P": {"type": "string"},
+                            "Q": {"type": "string"},
+                        },
+                        "required": ["Q"],
+                    }
+                }
+            },
+            "required",
+            {"removed": ["P"], "added": ["Q"]},
+        ),
+        # required: reorder only produces no diff
+        (
+            {
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["X", "Y"],
+            },
+            {
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["Y", "X"],
+            },
+            "required",
+            None,
+        ),
+    ],
+)
+def test_schema_diff_native_list_constructs_values_changed(
+    previous, current, construct, expected_diff
+):
+    """Test that enum and required substitutions emit removed/added instead of changed."""
+    actual = schema_diff(previous, current, print_diff_to_console=False).get(construct)
+    if expected_diff is None:
+        assert actual is None
+    else:
+        assert actual is not None
+        assert "changed" not in actual
+        assert set(actual.get("removed", [])) == set(expected_diff["removed"])
+        assert set(actual.get("added", [])) == set(expected_diff["added"])

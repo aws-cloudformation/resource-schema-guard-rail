@@ -1871,3 +1871,166 @@ def test_exec_compliance_stateful_handler_permissions(
         assert (
             non_compliant_result == compliance_result.non_compliant[non_compliant_rule]
         ), f"Mismatch in violations for rule '{non_compliant_rule}'"
+
+
+@pytest.mark.parametrize(
+    "previous_schema, current_schema, expected_non_compliant",
+    [
+        # enum substitution at same index triggers ENM001
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Status": {"type": "string", "enum": ["A", "B"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Status": {"type": "string", "enum": ["A", "C"]}},
+            },
+            {
+                "ensure_enum_not_changed": {
+                    GuardRuleResult(
+                        check_id="ENM001",
+                        message="CANNOT remove values from enum",
+                        path="/enum/removed",
+                    )
+                }
+            },
+        ),
+        # enum mixed removal + substitution produces a single ENM001 finding
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Status": {"type": "string", "enum": ["A", "B", "C"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Status": {"type": "string", "enum": ["A", "D"]}},
+            },
+            {
+                "ensure_enum_not_changed": {
+                    GuardRuleResult(
+                        check_id="ENM001",
+                        message="CANNOT remove values from enum",
+                        path="/enum/removed",
+                    )
+                }
+            },
+        ),
+        # enum add-only is compliant
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Status": {"type": "string", "enum": ["A", "B"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Status": {"type": "string", "enum": ["A", "B", "C"]}},
+            },
+            {},
+        ),
+        # enum reorder-only is compliant
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Status": {"type": "string", "enum": ["A", "B"]}},
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Status": {"type": "string", "enum": ["B", "A"]}},
+            },
+            {},
+        ),
+        # required substitution at same index triggers RQ001
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["X"],
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["Y"],
+            },
+            {
+                "ensure_no_more_required_properties": {
+                    GuardRuleResult(
+                        check_id="RQ001",
+                        message="cannot add more REQUIRED properties",
+                        path="/required/added",
+                    )
+                }
+            },
+        ),
+        # required mixed substitution + addition produces a single RQ001 finding
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {
+                    "X": {"type": "string"},
+                    "Y": {"type": "string"},
+                    "Z": {"type": "string"},
+                },
+                "required": ["X"],
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {
+                    "X": {"type": "string"},
+                    "Y": {"type": "string"},
+                    "Z": {"type": "string"},
+                },
+                "required": ["Y", "Z"],
+            },
+            {
+                "ensure_no_more_required_properties": {
+                    GuardRuleResult(
+                        check_id="RQ001",
+                        message="cannot add more REQUIRED properties",
+                        path="/required/added",
+                    )
+                }
+            },
+        ),
+        # required remove-only is compliant
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["X", "Y"],
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["X"],
+            },
+            {},
+        ),
+        # required reorder-only is compliant
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["X", "Y"],
+            },
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"X": {"type": "string"}, "Y": {"type": "string"}},
+                "required": ["Y", "X"],
+            },
+            {},
+        ),
+    ],
+)
+def test_exec_compliance_stateful_enum_and_required_substitutions(
+    previous_schema, current_schema, expected_non_compliant
+):
+    """Test ENM001 and RQ001 when enum or required elements are substituted."""
+    payload: Stateful = Stateful(
+        previous_schema=previous_schema,
+        current_schema=current_schema,
+        rules=[],
+        print_diff_to_console=False,
+    )
+    compliance_result = exec_compliance(payload)[0]
+    assert compliance_result.non_compliant == expected_non_compliant
