@@ -1871,3 +1871,52 @@ def test_exec_compliance_stateful_handler_permissions(
         assert (
             non_compliant_result == compliance_result.non_compliant[non_compliant_rule]
         ), f"Mismatch in violations for rule '{non_compliant_rule}'"
+
+
+@pytest.mark.parametrize(
+    "schema,expected_warning",
+    [
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "replacementStrategy": "delete_then_create",
+            },
+            {
+                GuardRuleResult(
+                    check_id="GN003",
+                    message="replacement strategy should not implement delete_then_create",
+                    path="/replacementStrategy",
+                )
+            },
+        ),
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+                "replacementStrategy": "create_then_delete",
+            },
+            None,
+        ),
+        (
+            {
+                "typeName": "AWS::Test::Resource",
+                "properties": {"Id": {"type": "string"}},
+            },
+            None,
+        ),
+    ],
+)
+def test_exec_compliance_gn003_replacement_strategy(schema, expected_warning):
+    """Test GN003 warning message and behavior for replacementStrategy"""
+    payload: Stateless = Stateless(schemas=[schema], rules=[])
+    compliance_result = exec_compliance(payload)[0]
+
+    if expected_warning is None:
+        assert "ensure_default_replacementStrategy" not in compliance_result.warning
+    else:
+        assert "ensure_default_replacementStrategy" in compliance_result.warning
+        assert (
+            compliance_result.warning["ensure_default_replacementStrategy"]
+            == expected_warning
+        )

@@ -208,7 +208,7 @@ rule ensure_default_replacementStrategy when replacementStrategy exists {
     {
         "result": "WARNING",
         "check_id": "GN003",
-        "message": "replacement strategy should not implement create_then_delete"
+        "message": "replacement strategy should not implement delete_then_create"
     }
     >>
 }
