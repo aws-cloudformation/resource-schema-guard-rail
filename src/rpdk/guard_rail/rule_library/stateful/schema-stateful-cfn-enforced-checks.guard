@@ -562,26 +562,28 @@ rule ensure_taggable_not_changed when tagging exists
                 }
             }
             when this.property == "/tagging/tagOnCreate" {
-                this.old_value == true
-                this.new_value != false
-                <<
-                {
-                    "result": "NON_COMPLIANT",
-                    "check_id": "TAG102",
-                    "message": "tagging.tagOnCreate MUST NOT change from true to false"
+                when this.old_value == true {
+                    this.new_value != false
+                    <<
+                    {
+                        "result": "NON_COMPLIANT",
+                        "check_id": "TAG102",
+                        "message": "tagging.tagOnCreate MUST NOT change from true to false"
+                    }
+                    >>
                 }
-                >>
             }
             when this.property == "/tagging/cloudFormationSystemTags" {
-                this.old_value == true
-                this.new_value != false
-                <<
-                {
-                    "result": "NON_COMPLIANT",
-                    "check_id": "TAG103",
-                    "message": "tagging.cloudFormationSystemTags MUST NOT change from true to false"
+                when this.old_value == true {
+                    this.new_value != false
+                    <<
+                    {
+                        "result": "NON_COMPLIANT",
+                        "check_id": "TAG103",
+                        "message": "tagging.cloudFormationSystemTags MUST NOT change from true to false"
+                    }
+                    >>
                 }
-                >>
             }
             when this.property == "/tagging/tagProperty" {
                 this.old_value == this.new_value

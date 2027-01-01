@@ -1585,6 +1585,73 @@ def test_exec_compliance_stateful_tagging_backward_compatibility(
 
 
 @pytest.mark.parametrize(
+    "field,old_value,new_value,expected_check_id,expected_message",
+    [
+        ("tagOnCreate", False, True, None, None),
+        ("cloudFormationSystemTags", False, True, None, None),
+        (
+            "tagOnCreate",
+            True,
+            False,
+            "TAG102",
+            "tagging.tagOnCreate MUST NOT change from true to false",
+        ),
+        (
+            "cloudFormationSystemTags",
+            True,
+            False,
+            "TAG103",
+            "tagging.cloudFormationSystemTags MUST NOT change from true to false",
+        ),
+    ],
+)
+def test_exec_compliance_stateful_tag_on_create_and_system_tags(
+    field, old_value, new_value, expected_check_id, expected_message
+):
+    """Test TAG102/TAG103 for true->false violations and false->true skips."""
+    previous_schema = {
+        "typeName": "AWS::Test::Resource",
+        "properties": {"Id": {"type": "string"}},
+        "tagging": {
+            "taggable": True,
+            field: old_value,
+            "tagProperty": "/properties/Tags",
+        },
+    }
+    current_schema = {
+        "typeName": "AWS::Test::Resource",
+        "properties": {"Id": {"type": "string"}},
+        "tagging": {
+            "taggable": True,
+            field: new_value,
+            "tagProperty": "/properties/Tags",
+        },
+    }
+    payload: Stateful = Stateful(
+        previous_schema=previous_schema,
+        current_schema=current_schema,
+        rules=[],
+        print_diff_to_console=False,
+    )
+    compliance_result = exec_compliance(payload)[0]
+
+    if expected_check_id is None:
+        assert not compliance_result.non_compliant
+        assert not compliance_result.warning
+        assert "ensure_taggable_not_changed" in compliance_result.skipped
+    else:
+        assert compliance_result.non_compliant == {
+            "ensure_taggable_not_changed": {
+                GuardRuleResult(
+                    check_id=expected_check_id,
+                    message=expected_message,
+                    path="/tagging/changed/0/new_value",
+                ),
+            },
+        }
+
+
+@pytest.mark.parametrize(
     "previous_schema,current_schema,collected_rules,non_compliant_rules,warning_rules",
     [
         # Test Case: PER101 - New permission added to an existing handler
